@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Library</title>
+<style>
+:root{--bg:#f4efe4;--ink:#2a2620;--muted:#6f675a;--accent:#2f4a3a;--line:#d8cfbd;--card:#fbf8f1;--err:#8a2b1f}
+@media (prefers-color-scheme:dark){:root{--bg:#191a17;--ink:#e9e3d6;--muted:#a59d8e;--accent:#8fb59c;--line:#3a3a33;--card:#22231f;--err:#e08a7b}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif;padding:16px}
+form{width:100%;max-width:340px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:28px 24px}
+h1{font-size:1.3rem;font-weight:normal;margin:0 0 18px;text-align:center;letter-spacing:.02em}
+input[type=password]{width:100%;padding:10px 12px;font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+label{display:flex;gap:8px;align-items:center;margin:12px 0 16px;color:var(--muted);font-size:.9rem}
+button{width:100%;padding:10px;font:inherit;border:0;border-radius:6px;background:var(--accent);color:var(--card);cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+#msg{min-height:1.4em;margin:12px 0 0;font-size:.9rem;color:var(--err);text-align:center}
+</style>
+</head>
+<body>
+<form id="f" hidden>
+  <h1>Library</h1>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required autofocus>
+  <label><input id="rem" type="checkbox"> Remember on this device</label>
+  <button id="go">Open</button>
+  <p id="msg" role="status"></p>
+</form>
+<script>
+const ITER = 600000;
+const b64 = u => btoa(String.fromCharCode(...u));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const store = (k, v) => { try { v == null ? (sessionStorage.removeItem(k), localStorage.removeItem(k)) : sessionStorage.setItem(k, v); } catch (e) {} };
+const stored = () => { try { return sessionStorage.getItem('bk') || localStorage.getItem('bk'); } catch (e) { return null; } };
+let blob = null;
+async function payload() {
+  if (!blob) { const r = await fetch('d.bin', { cache: 'no-cache' }); if (!r.ok) throw new Error('fetch'); blob = new Uint8Array(await r.arrayBuffer()); }
+  return blob;
+}
+async function openWith(raw) {
+  const b = await payload();
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, key, b.slice(28));
+  window.__bk = b64(raw);
+  store('bk', window.__bk);
+  const html = new TextDecoder().decode(pt);
+  document.open(); document.write(html); document.close();
+}
+async function derive(pw) {
+  const b = await payload();
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: ITER }, base, 256));
+}
+const f = document.getElementById('f'), msg = document.getElementById('msg'), go = document.getElementById('go');
+f.addEventListener('submit', async e => {
+  e.preventDefault(); go.disabled = true; msg.textContent = 'Opening…';
+  try {
+    const raw = await derive(document.getElementById('pw').value);
+    if (document.getElementById('rem').checked) { try { localStorage.setItem('bk', b64(raw)); } catch (e) {} }
+    await openWith(raw);
+  } catch (err) {
+    msg.textContent = err.message === 'fetch' ? 'Could not load. Check your connection.' : 'Wrong password.';
+    go.disabled = false;
+  }
+});
+(async () => {
+  const s = stored();
+  if (s) { try { await openWith(unb64(s)); return; } catch (e) { store('bk', null); } }
+  f.hidden = false; document.getElementById('pw').focus();
+})();
+</script>
+</body>
+</html>
