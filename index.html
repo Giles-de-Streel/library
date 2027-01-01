@@ -29,6 +29,7 @@ button:disabled{opacity:.6;cursor:wait}
   <p id="msg" role="status"></p>
 </form>
 <script>
+{ // own scope: the page written over this one must not inherit these names
 const ITER = 600000;
 const b64 = u => btoa(String.fromCharCode(...u));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -70,6 +71,7 @@ f.addEventListener('submit', async e => {
   if (s) { try { await openWith(unb64(s)); return; } catch (e) { store('bk', null); } }
   f.hidden = false; document.getElementById('pw').focus();
 })();
+}
 </script>
 </body>
 </html>
